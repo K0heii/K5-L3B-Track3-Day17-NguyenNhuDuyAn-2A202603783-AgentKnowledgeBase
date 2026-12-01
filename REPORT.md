@@ -69,8 +69,10 @@ Thống kê chunk trên 110 trang: `fixed` tạo **499** chunk (median 1,200 ký
 
 ## 4. Compiled wiki
 
-- Dòng `CONFLICT:` tìm được (trích nguyên văn) và kết quả kiểm tra trên trang gốc: …
-- Chi phí index wiki (`out/index_costs.json`): … lời gọi, … token vào / … token ra.
+- **Dòng `CONFLICT:` tìm được trong `data/wiki/export.md` (trích nguyên văn từ `data/wiki/_lint.md`):**
+  > `CONFLICT: [graph-nexus-features-pdf-export] states PDF export requires no extra dependencies, the PDF writer is built-in; [graph-nexus-integrations-third-party-libraries] says PDFKit and SVG-to-PDFKit are optionally used for PDF export. INTERPRETATION: Export works without third-party dependencies, but can use them for broader features or compatibility.`
+- **Kiểm tra lại trên trang gốc:** Mâu thuẫn là **có thật**, thậm chí gay gắt hơn mức wiki tự diễn giải ("optionally"): `graph-nexus-features-pdf-export` ghi *"None. The PDF writer is built into Nexus, so there is nothing extra to install, import or load"*, còn `graph-nexus-integrations-third-party-libraries` ghi *"Two optional features require additional libraries: ... PDF export uses PDFKit and can also use SVG-to-PDFKit"* và `graph-nexus-about-security` ghi *"Using PDF chart export requires importing PDFKit and optionally SVG-to-PDFKit as third-party plugins"*. (Ngoài ra wiki còn phát hiện thêm mâu thuẫn thật ở `versions-upgrading` giữa `about-alpha-beta-features` và `timeline-js-alpha-beta-features` về hỗ trợ tính năng Alpha trên production; tổng 22 trang chủ đề, 16 trang gần trùng bị gộp, 8 dòng lint.)
+- **Chi phí index wiki (`out/index_costs.json`):** **132** lời gọi (110 fast + 22 strong), **197,412** token vào / **52,171** token ra, tổng thời gian LLM **597.5s**, chi phí **\$0.4307**.
 
 ## 5. Knowledge graph
 

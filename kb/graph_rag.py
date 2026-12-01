@@ -44,8 +44,41 @@ def seeds(question: str, g=None, k_pages: int = 3) -> list[str]:
       2. the pages of the top-`k_pages` BM25 chunks for the question ("page:<slug>").
     """
     g = g or graph()
-    # Part 6 — TODO: label match in the question + BM25 page seeds
-    raise NotImplementedError("TODO(Part 6): label match in the question + BM25 page seeds")
+    q_canon = canon(question)
+    candidates: list[tuple[str, str]] = []
+    for n, d in g.nodes(data=True):
+        if d.get("type") in ("Page", "Section", "Object"):
+            continue
+        lbl = canon(d.get("label", ""))
+        if not lbl:
+            continue
+        if " " not in lbl and len(lbl) < 4:
+            continue
+        candidates.append((lbl, n))
+    candidates.sort(key=lambda x: (-len(x[0]), x[1]))
+
+    out: list[str] = []
+    seen: set[str] = set()
+    remaining = q_canon
+    for lbl, n in candidates:
+        if n in seen:
+            continue
+        pat = rf"(?<![a-z0-9_.]){re.escape(lbl)}(?![a-z0-9_.])"
+        if re.search(pat, remaining):
+            out.append(n)
+            seen.add(n)
+            remaining = re.sub(pat, " ", remaining)
+
+    added_pages = 0
+    for hit in get_retriever().search(question, k_pages * 3):
+        pid = f"page:{hit['slug']}"
+        if pid in g and pid not in seen:
+            out.append(pid)
+            seen.add(pid)
+            added_pages += 1
+            if added_pages >= k_pages:
+                break
+    return out
 
 
 # --------------------------------------------------------------------------- expand
@@ -55,8 +88,31 @@ def expand(g, start: list[str], hops: int = 2) -> tuple[set[str], list[tuple]]:
     A node with total degree > HUB_DEGREE may be reached but is not expanded further
     (seeds are always expanded). Returns (visited nodes, list of traversed edges as
     (u, v, data) tuples, each edge once)."""
-    # Part 6 — TODO: BFS over in+out edges with relation filter and hub cut-off
-    raise NotImplementedError("TODO(Part 6): BFS over in+out edges with relation filter and hub cut-off")
+    start_set = {n for n in start if n in g}
+    visited: set[str] = set(start_set)
+    queue: deque[tuple[str, int]] = deque((n, 0) for n in start_set)
+    seen_edges: set[tuple[str, str, int]] = set()
+    edges: list[tuple] = []
+
+    while queue:
+        node, depth = queue.popleft()
+        if depth >= hops:
+            continue
+        if node not in start_set and g.degree(node) > HUB_DEGREE:
+            continue
+        for u, v, k, d in list(g.out_edges(node, keys=True, data=True)) + list(g.in_edges(node, keys=True, data=True)):
+            if d.get("relation") in SKIP_RELATIONS:
+                continue
+            ek = (u, v, k)
+            if ek not in seen_edges:
+                seen_edges.add(ek)
+                edges.append((u, v, d))
+            nbr = v if u == node else u
+            if nbr not in visited:
+                visited.add(nbr)
+                if depth + 1 < hops:
+                    queue.append((nbr, depth + 1))
+    return visited, edges
 
 
 # --------------------------------------------------------------------------- textualize
@@ -77,8 +133,69 @@ def textualize(g, question: str, nodes: set[str], edges: list[tuple]) -> tuple[s
       cite them, keep MAX_PAGES, and add the best BM25 chunk *from that page* for the question.
       Format passages as "[slug] text" so generate() can cite them.
     """
-    # Part 6 — TODO: rank + format facts, then attach one passage per top page
-    raise NotImplementedError("TODO(Part 6): rank + format facts, then attach one passage per top page")
+    q_toks = set(tokenize(question))
+    keep_rels = {"RELATED", "LINKS_TO", "MENTIONS"}
+    cand_edges = [
+        (u, v, d) for u, v, d in edges
+        if d.get("layer") == "llm" or d.get("relation") in keep_rels
+    ]
+    cand_edges.sort(
+        key=lambda e: (
+            _edge_score(e[2], q_toks, g, e[0], e[1]),
+            float(e[2].get("weight", 0) or 0),
+        ),
+        reverse=True,
+    )
+    kept = cand_edges[:MAX_FACTS]
+
+    fact_lines: list[str] = []
+    cite_counts: dict[str, int] = {}
+    cited_pages: list[str] = []
+    for u, v, d in kept:
+        src = d.get("source", "")
+        rel = d.get("relation", "")
+        if d.get("layer") == "llm" and d.get("evidence"):
+            fact_lines.append(f'{_label(g, u)} -[{rel}]-> {_label(g, v)}   [{src}] "{d["evidence"]}"')
+        else:
+            fact_lines.append(f"{_label(g, u)} -[{rel}]-> {_label(g, v)}   [{src}]")
+        if src and f"page:{src}" in g:
+            cite_counts[src] = cite_counts.get(src, 0) + (2 if d.get("layer") == "llm" else 1)
+            if src not in cited_pages:
+                cited_pages.append(src)
+        for end in (u, v):
+            if end.startswith("page:"):
+                slug = end[5:]
+                cite_counts[slug] = cite_counts.get(slug, 0) + 1
+
+    reached_pages = {n[5:] for n in nodes if n.startswith("page:")} | set(cited_pages)
+    ret = get_retriever()
+    bm_scores = ret.bm25.scores(tokenize(question))
+    best_chunk_by_slug: dict[str, tuple[float, int]] = {}
+    for idx, ch in enumerate(ret.chunks):
+        s = ch["slug"]
+        if s in reached_pages:
+            sc = bm_scores[idx]
+            if s not in best_chunk_by_slug or sc > best_chunk_by_slug[s][0]:
+                best_chunk_by_slug[s] = (sc, idx)
+
+    ranked_pages = sorted(
+        reached_pages,
+        key=lambda s: (cite_counts.get(s, 0), best_chunk_by_slug.get(s, (-1.0, -1))[0]),
+        reverse=True,
+    )[:MAX_PAGES]
+
+    passages = [
+        f"[{s}] {ret.chunks[best_chunk_by_slug[s][1]]['text']}"
+        for s in ranked_pages
+        if s in best_chunk_by_slug
+    ]
+    sections: list[str] = []
+    if fact_lines:
+        sections.append("Knowledge graph facts:\n" + "\n".join(fact_lines))
+    if passages:
+        sections.append("Relevant passages:\n\n" + "\n\n".join(passages))
+    pages_used = list(dict.fromkeys(ranked_pages + [s for s in cited_pages if s in reached_pages]))
+    return "\n\n".join(sections), pages_used
 
 
 # --------------------------------------------------------------------------- answer

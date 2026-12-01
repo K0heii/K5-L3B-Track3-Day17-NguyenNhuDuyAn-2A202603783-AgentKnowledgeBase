@@ -95,8 +95,12 @@ Tổng đồ thị đầy đủ (110 trang): **1,289 node**, **4,869 cạnh** (`
 
 ## 6. GraphRAG
 
-- q11: trang nào lọt vào subgraph? So với top-6 của flat: …
-- Bỏ hub cut-off thì sao (số node, chất lượng câu trả lời): …
+- **`q11` (mâu thuẫn PDF export) — subgraph so với top-6 của `flat`:**
+  - `graph` seed bằng `ent:pdf export`, `ent:nexus`, `ent:party` + 3 trang BM25 (`third-party-libraries`, `about-security`, `basics-architecture`) → mở rộng 2-hop (`HUB_DEGREE=40`) thu được subgraph **185 node / 385 cạnh**. Top-6 trang gắn đoạn văn gồm đủ cả **3/3 gold pages** (`graph-nexus-features-pdf-export`, `graph-nexus-integrations-third-party-libraries`, `graph-nexus-about-security`) cùng `basics-architecture`, `graph-nexus-api`, `using-graph-nexus-with-webpack` (tổng 15 trang xuất hiện trong 40 facts).
+  - So với `flat` (top-6 chunk `heading`): cả hai đều chạm đủ 3/3 gold pages trên `q11`, nhưng đáng chú ý là `graph` vẫn nghiêng về vế "cần PDFKit" vì (a) ở bước trích 12 triple trên `pdf-export` không sinh triple cho câu `"Dependencies: None"`, và (b) câu hỏi dùng từ `"third-party library"` (không có từ `"dependencies"`) nên chunk BM25 cao nhất của trang `pdf-export` bị chọn là `PDF Export > Introduction` thay vì `PDF Export > Dependencies`.
+- **Thí nghiệm bỏ hub cut-off (`HUB_DEGREE = ∞`):**
+  - Subgraph phình to hơn **2.2×–3.2×**: trên `q11` tăng từ **185 node / 385 cạnh → 432 node / 1,244 cạnh**; trên `q10` tăng từ **382 node / 851 cạnh → 822 node / 2,401 cạnh** (chiếm gần 2/3 toàn bộ đồ thị 1,289 node) vì BFS đi xuyên qua các hub bậc cao như `page:graph-nexus-api`, `page:site`, `ent:nexus`.
+  - Chất lượng câu trả lời không hề tăng (nhờ bộ lọc `_edge_score` + `MAX_FACTS=40` chặn bớt nhiễu ở đầu ra), nhưng chi phí duyệt đồ thị và lượng cạnh nhiễu đưa vào xếp hạng tăng vọt. Vì vậy `HUB_DEGREE=40` cần thiết để giữ subgraph cục bộ, sạch và nhanh.
 
 ## 7. Benchmark
 

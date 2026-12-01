@@ -57,11 +57,15 @@ Thống kê chunk trên 110 trang: `fixed` tạo **499** chunk (median 1,200 ký
 
 | Câu | Số bước | Chuỗi hành động | Dừng vì |
 |---|---|---|---|
-| (dừng ngay bước 1) | | | |
-| (phải `follow_links`) | | | |
-| q24 hoặc q25 | | | |
+| `q01` (dừng ngay bước 1) | 1 | `answer()` | Đủ ngữ cảnh (`sufficient=True`) ngay sau `tool_search` ban đầu |
+| Thử nghiệm liên kết trang (`graph-nexus-about-security` + obfuscation)* | 2 | `open_page(graph-nexus-about-security)[+1]` → `answer()` | Đủ ngữ cảnh (`sufficient=True`) sau khi đọc thêm toàn trang |
+| `q24` (unanswerable) | 2 | `search(Nexus commercial license cost developer seat)[+2]` → `search(commercial Nexus license cost per developer seat)[+0]` | Bị kẹt (`added=0`, `sufficient=False`); generator từ chối trả lời |
 
-Agentic tốn thêm bao nhiêu lời gọi LLM / token so với flat?
+*\*Ghi chú thực nghiệm với `MODEL_FAST=openai/gpt-4.1-mini`:* Trên trọn bộ 25 câu benchmark, không có câu nào tự gọi `follow_links` (23/25 câu dừng ngay bước 1, chỉ `q24` và `q25` chạy 2 bước `search`). Lý do là BM25 top-4 vốn đã có recall cao nên fast judge dễ "tự tin sớm" (`sufficient=True`) ngay cả khi thiếu vế thứ hai (ví dụ `q11` dừng ở bước 1 chỉ với `third-party-libraries` + `about-security` mà bỏ qua `pdf-export`, hay `q18` bỏ qua chu kỳ phát hành năm ở `installing-upgrading`).
+
+**Chi phí so với `flat` (trung bình trên 25 câu):**
+- `flat`: **1.00** lời gọi LLM/câu, **1,000** token vào / **65** token ra, chi phí **\$0.00252/câu**.
+- `agentic`: **2.08** lời gọi LLM/câu (**+1.08** lời gọi fast judge/câu), **1,689** token vào (**+68.9%**) / **86** token ra (**+32.3%**), nhưng chi phí chỉ **\$0.00234/câu** (nhẹ hơn `flat` ~7%) vì generator (`MODEL_STRONG`) ở bước đầu chỉ nhận top-4 chunk thay vì top-6, còn các lượt judge thêm chạy trên `MODEL_FAST` rẻ hơn 5×. Tuy nhiên với câu unanswerable như `q24`, `agentic` tốn 3 lời gọi và 2,989 token vào (\$0.00282 vs \$0.00188 của `flat`).
 
 ## 4. Compiled wiki
 

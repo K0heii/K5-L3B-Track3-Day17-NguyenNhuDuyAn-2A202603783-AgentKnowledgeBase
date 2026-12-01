@@ -76,13 +76,22 @@ Thống kê chunk trên 110 trang: `fixed` tạo **499** chunk (median 1,200 ký
 
 ## 5. Knowledge graph
 
-| Loại node / quan hệ | Số lượng | Lớp |
-|---|---|---|
-| … | … | … |
+Tổng đồ thị đầy đủ (110 trang): **1,289 node**, **4,869 cạnh** (`deterministic`: 1,242 · `llm`: 1,174 · `derived`: 2,453). Chi phí build lớp LLM (`out/index_costs.json`): **110** calls, **116,859** token in / **82,544** out, **552.2s**, **\$0.8941**.
 
-- Tỉ lệ triple bị loại: sai ontology …%, sai evidence …%.
-- 3 triple hữu ích nhất: …
-- 1 triple sai lọt qua bộ lọc, và vì sao lọt: …
+| Loại node / quan hệ | Số lượng | Lớp |
+|---|---:|---|
+| **Nodes:** `Symbol` (266), `Page` (110), `Section` (11), `Object` (11) | 398 | `deterministic` |
+| **Nodes:** `Value` (232), `Feature` (186), `Option` (176), `Component` (85), `Method` (80), `Library` (65), `Event` (38), `Mode` (29) | 891 | `llm` |
+| **Edges:** `MENTIONS` (434), `LINKS_TO` (347), `MEMBER_OF` (256), `IN_SECTION` (110), `NEXT` (95) | 1,242 | `deterministic` |
+| **Edges:** `CONFIGURED_BY` (302), `REQUIRES` (283), `PART_OF` (274), `DEFAULT_IS` (126), `ALTERNATIVE_TO` (88), `INCOMPATIBLE_WITH` (61), `REPLACED_BY` (24), `IGNORES` (16) | 1,174 | `llm` |
+| **Edges:** `MENTIONED_IN` (1,481), `RELATED` (972) | 2,453 | `derived` |
+
+- **Tỉ lệ triple bị loại (trên 1,209 triple thô do LLM sinh):** sai ontology / thiếu trường **2.07%** (25), sai evidence **0.83%** (10), giữ lại **97.1%** (1,174).
+- **3 triple hữu ích nhất:**
+  1. `view3d -[INCOMPATIBLE_WITH]-> map mode` `[graph-nexus-features-3d-view]` — *"Map mode is always 2D: `view3d` is ignored while a map is shown."* (trả lời thẳng `q10`).
+  2. `PDF export -[REQUIRES]-> PDFKit` `[graph-nexus-about-security]` — *"Using PDF chart export requires importing PDFKit ... as third-party plugins."* (kết hợp với trang `pdf-export` để lộ mâu thuẫn `q11`).
+  3. `map mode -[INCOMPATIBLE_WITH]-> combo().open` `[graph-nexus-basics-map-mode]` — *"Open combos are closed when transitioning..."* (kết nối trực tiếp cho `q09`).
+- **1 triple sai lọt qua bộ lọc & lý do lọt:** `extents (Option) -[IGNORES]-> map mode (Mode)` `[graph-nexus-basics-map-mode]` (đảo ngược chủ–vị: thực chất *map mode bỏ qua option `extents`*) và `view3d -[DEFAULT_IS]-> false` `[graph-nexus-features-3d-view]` có trích dẫn lại lấy từ dòng bảng của option **`fog`** (*"`| fog | false | Fade with depth`"*). Cả hai đều lọt qua bộ lọc vì `relation` hợp lệ và chuỗi `evidence` thực sự xuất hiện trên trang (`evidence_ok()` chỉ kiểm tra khớp chuỗi/từ vựng mà không kiểm tra quan hệ ngữ nghĩa hay đúng chiều giữa `head`–`tail` với câu trích dẫn).
 
 ## 6. GraphRAG
 

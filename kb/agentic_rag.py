@@ -118,8 +118,8 @@ def answer(question: str, max_steps: int = 4) -> dict:
     3. generate(question, context). Record whether the last verdict was sufficient: that is the
        signal for *selective generation* (you may abstain when it is False).
     """
-    evidence: dict[str, dict] = {it["id"]: it for it in tool_search(question)}
-    trace: list[dict] = []
+    evidence = {it["id"]: it for it in tool_search(question)}
+    trace = []
     for _ in range(max_steps):
         verdict = judge(question, evidence, trace)
         step = {**verdict, "added": 0}

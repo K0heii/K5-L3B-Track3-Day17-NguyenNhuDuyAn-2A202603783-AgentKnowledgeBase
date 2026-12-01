@@ -87,7 +87,7 @@ def rrf(rankings: list[list[int]], k: int = 60) -> list[tuple[int, float]]:
 
     Returns [(id, fused_score)] sorted by score, highest first. Rank starts at 1.
     """
-    fused: dict[int, float] = {}
+    fused = {}
     for ranking in rankings:
         for rank, doc in enumerate(ranking, start=1):
             fused[doc] = fused.get(doc, 0.0) + 1.0 / (k + rank)

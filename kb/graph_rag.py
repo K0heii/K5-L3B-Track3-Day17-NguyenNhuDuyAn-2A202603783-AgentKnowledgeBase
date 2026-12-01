@@ -45,20 +45,17 @@ def seeds(question: str, g=None, k_pages: int = 3) -> list[str]:
     """
     g = g or graph()
     q_canon = canon(question)
-    candidates: list[tuple[str, str]] = []
+    candidates = []
     for n, d in g.nodes(data=True):
         if d.get("type") in ("Page", "Section", "Object"):
             continue
         lbl = canon(d.get("label", ""))
-        if not lbl:
-            continue
-        if " " not in lbl and len(lbl) < 4:
+        if not lbl or (" " not in lbl and len(lbl) < 4):
             continue
         candidates.append((lbl, n))
     candidates.sort(key=lambda x: (-len(x[0]), x[1]))
 
-    out: list[str] = []
-    seen: set[str] = set()
+    out, seen = [], set()
     remaining = q_canon
     for lbl, n in candidates:
         if n in seen:
@@ -89,10 +86,9 @@ def expand(g, start: list[str], hops: int = 2) -> tuple[set[str], list[tuple]]:
     (seeds are always expanded). Returns (visited nodes, list of traversed edges as
     (u, v, data) tuples, each edge once)."""
     start_set = {n for n in start if n in g}
-    visited: set[str] = set(start_set)
-    queue: deque[tuple[str, int]] = deque((n, 0) for n in start_set)
-    seen_edges: set[tuple[str, str, int]] = set()
-    edges: list[tuple] = []
+    visited = set(start_set)
+    queue = deque((n, 0) for n in start_set)
+    seen_edges, edges = set(), []
 
     while queue:
         node, depth = queue.popleft()
@@ -148,9 +144,7 @@ def textualize(g, question: str, nodes: set[str], edges: list[tuple]) -> tuple[s
     )
     kept = cand_edges[:MAX_FACTS]
 
-    fact_lines: list[str] = []
-    cite_counts: dict[str, int] = {}
-    cited_pages: list[str] = []
+    fact_lines, cite_counts, cited_pages = [], {}, []
     for u, v, d in kept:
         src = d.get("source", "")
         rel = d.get("relation", "")
@@ -170,26 +164,22 @@ def textualize(g, question: str, nodes: set[str], edges: list[tuple]) -> tuple[s
     reached_pages = {n[5:] for n in nodes if n.startswith("page:")} | set(cited_pages)
     ret = get_retriever()
     bm_scores = ret.bm25.scores(tokenize(question))
-    best_chunk_by_slug: dict[str, tuple[float, int]] = {}
+    best_chunk = {}
     for idx, ch in enumerate(ret.chunks):
         s = ch["slug"]
         if s in reached_pages:
             sc = bm_scores[idx]
-            if s not in best_chunk_by_slug or sc > best_chunk_by_slug[s][0]:
-                best_chunk_by_slug[s] = (sc, idx)
+            if s not in best_chunk or sc > best_chunk[s][0]:
+                best_chunk[s] = (sc, idx)
 
     ranked_pages = sorted(
         reached_pages,
-        key=lambda s: (cite_counts.get(s, 0), best_chunk_by_slug.get(s, (-1.0, -1))[0]),
+        key=lambda s: (cite_counts.get(s, 0), best_chunk.get(s, (-1.0, -1))[0]),
         reverse=True,
     )[:MAX_PAGES]
 
-    passages = [
-        f"[{s}] {ret.chunks[best_chunk_by_slug[s][1]]['text']}"
-        for s in ranked_pages
-        if s in best_chunk_by_slug
-    ]
-    sections: list[str] = []
+    passages = [f"[{s}] {ret.chunks[best_chunk[s][1]]['text']}" for s in ranked_pages if s in best_chunk]
+    sections = []
     if fact_lines:
         sections.append("Knowledge graph facts:\n" + "\n".join(fact_lines))
     if passages:

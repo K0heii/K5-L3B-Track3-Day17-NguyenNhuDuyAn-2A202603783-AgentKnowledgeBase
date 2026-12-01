@@ -136,8 +136,7 @@ def find_near_duplicates(pages: list[dict], threshold: float = 0.5) -> dict[str,
     """
     ordered = sorted(pages, key=lambda p: p["slug"])
     sh = {p["slug"]: shingles(p["markdown"]) for p in ordered}
-    dup: dict[str, str] = {}
-    canonicals: set[str] = set()
+    dup, canonicals = {}, set()
     for i, a in enumerate(ordered):
         sa = a["slug"]
         if sa in dup or not sh[sa]:

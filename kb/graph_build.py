@@ -83,7 +83,7 @@ def deterministic_layer(g: nx.MultiDiGraph, pages: list[dict]) -> None:
     Only add NEXT / LINKS_TO edges to pages that exist in `pages`.
     """
     slugs = {p["slug"] for p in pages}
-    seen_member: set[tuple[str, str]] = set()
+    seen_member = set()
     for p in pages:
         slug = p["slug"]
         sec = p.get("section", "")
@@ -134,7 +134,7 @@ def extract_triples(page: dict) -> list[dict]:
     if not isinstance(items, list):
         return []
     valid_types = set(ENTITY_TYPES)
-    out: list[dict] = []
+    out = []
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -207,7 +207,7 @@ def derived_layer(g: nx.MultiDiGraph, min_shared: int = 2) -> None:
         neighbours; attribute weight = number shared.
     Use layer="derived".
     """
-    mentioned: set[tuple[str, str]] = set()
+    mentioned = set()
     for u, v, d in list(g.edges(data=True)):
         if d.get("layer") != "llm":
             continue
@@ -219,7 +219,7 @@ def derived_layer(g: nx.MultiDiGraph, min_shared: int = 2) -> None:
                     mentioned.add((ent, pnode))
                     g.add_edge(ent, pnode, relation="MENTIONED_IN", layer="derived", source=src)
 
-    concepts: dict[str, set[str]] = defaultdict(set)
+    concepts = defaultdict(set)
     for u, v, d in g.edges(data=True):
         rel = d.get("relation")
         if rel == "MENTIONS":

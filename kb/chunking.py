@@ -45,12 +45,10 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         most ~max_chars, each piece keeping the same breadcrumb.
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
-    out: list[dict] = []
-    path: list[tuple[int, str]] = []
-    buf: list[str] = []
+    out, path, buf = [], [], []
     in_code = False
 
-    def flush() -> None:
+    def flush():
         body = "\n".join(buf).strip()
         buf.clear()
         if not body:
@@ -59,25 +57,20 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         if len(body) <= max_chars:
             out.append(_chunk(page, len(out), breadcrumb, f"{breadcrumb}\n\n{body}"))
             return
-        parts = re.split(r"\n\s*\n", body)
-        cur: list[str] = []
-        cur_len = 0
-        for p in parts:
+        cur, cur_len = [], 0
+        for p in re.split(r"\n\s*\n", body):
             p = p.strip()
             if not p:
                 continue
             add_len = len(p) + (2 if cur else 0)
             if cur and cur_len + add_len > max_chars:
-                piece = "\n\n".join(cur)
-                out.append(_chunk(page, len(out), breadcrumb, f"{breadcrumb}\n\n{piece}"))
-                cur = [p]
-                cur_len = len(p)
+                out.append(_chunk(page, len(out), breadcrumb, f"{breadcrumb}\n\n" + "\n\n".join(cur)))
+                cur, cur_len = [p], len(p)
             else:
                 cur.append(p)
                 cur_len += add_len
         if cur:
-            piece = "\n\n".join(cur)
-            out.append(_chunk(page, len(out), breadcrumb, f"{breadcrumb}\n\n{piece}"))
+            out.append(_chunk(page, len(out), breadcrumb, f"{breadcrumb}\n\n" + "\n\n".join(cur)))
 
     for line in page["markdown"].splitlines():
         if _FENCE.match(line.strip()):

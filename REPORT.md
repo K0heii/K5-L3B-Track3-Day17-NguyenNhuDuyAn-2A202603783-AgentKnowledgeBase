@@ -104,20 +104,41 @@ Tổng đồ thị đầy đủ (110 trang): **1,289 node**, **4,869 cạnh** (`
 
 ## 7. Benchmark
 
-Dán bảng chính từ `out/benchmark.md`:
+Dán bảng chính từ `out/benchmark.md` (25 câu · `MODEL_STRONG=openai/gpt-4.1` · `MODEL_FAST=openai/gpt-4.1-mini` · đơn giá OpenRouter `strong 2/8`, `fast 0.4/1.6` USD/1M token):
 
 | system | accuracy | gold-page recall | latency (s) | LLM calls | tokens in / out | cost / q (USD) | errors |
 |---|---|---|---|---|---|---|---|
+| `closed_book` | 34% | 0% | 1.76 | 1.0 | 52 / 80 | 0.0007 | 0 |
+| `flat` | **96%** | 93% | 2.10 | 1.0 | 1000 / 65 | 0.0025 | 0 |
+| `agentic` | **96%** | 92% | 3.12 | 2.1 | 1689 / 86 | **0.0023** | 0 |
+| `wiki` | 80% | **98%** | **1.51** | 1.0 | 2329 / 51 | 0.0051 | 0 |
+| `graph` | 90% | 90% | 3.02 | 1.0 | 2560 / 64 | 0.0056 | 0 |
+| `hybrid` | 88% | 93% | 3.44 | 1.0 | 2596 / 58 | 0.0057 | 0 |
 
-1. Hệ thống thắng ở từng loại câu, và vì sao (1–2 câu cụ thể làm dẫn chứng): …
-2. Recall có giải thích được accuracy không? Trường hợp recall cao mà vẫn sai: …
-3. Điểm hoà vốn của wiki / graph (cách tính và kết quả): …
-4. Kiểm tra tay 5 câu: đồng ý với judge …/5. Thiên lệch có thể có khi judge cùng model với generator: …
+*(Chi phí index 1 lần trong `out/index_costs.json`: `wiki` = \$0.4307 / 132 calls; `graph` = \$0.8941 / 110 calls. Độ chính xác theo loại câu — `single_hop` (13): `flat`/`agentic` 100%, `graph` 92%, `wiki`/`hybrid` 88%; `multi_hop` (4): 5 hệ RAG đều 100%; `cross_component` (3): `flat`/`agentic` 100%, `graph`/`hybrid` 83%, `wiki` 33%; `aggregation` (2): `flat`/`agentic`/`graph`/`hybrid` 75%, `wiki` 50%; `conflict` (1): tất cả 50%; `unanswerable` (2): 5 hệ RAG 100%, `closed_book` 0%.)*
 
-Giới hạn của kết quả (cỡ mẫu, số lần chạy, giá token có thật hay placeholder): …
+1. **Hệ thống thắng ở từng loại câu & nguyên nhân:**
+   - `flat` và `agentic` đồng dẫn đầu (**96%**) và thắng ở `single_hop` (100%) lẫn `cross_component` (100%) vì BM25 với `heading_chunks` + tokenizer tách `camelCase`/tên chấm vốn đã tìm rất chính xác trên tài liệu SDK ngắn (110 trang). `agentic` hòa `flat` do fast judge dừng ở bước 1 trên 23/25 câu.
+   - Đáng chú ý trên **`q07` (`aggregation`):** `wiki` là hệ **duy nhất đạt 1.0** (trong khi `flat`/`agentic`/`graph`/`hybrid` chỉ đạt 0.5 vì thiếu `betweenness`), nhờ bài biên dịch tổng hợp sẵn các fact về centrality từ cả `graph-centrality` và `examples-centrality`. Ngược lại, `wiki` thua mạnh ở `cross_component` (33%: `q09`, `q10` = 0.0) và `q15`/`q21` (0.0) do mất chi tiết nhỏ khi nén 10 fact/trang.
+   - Ở **`q11` (`conflict`)**, cả 5 hệ RAG đều chỉ đạt **0.5**: `flat`/`agentic`/`graph`/`hybrid` nghiêng về vế PDFKit, còn `wiki` tuy nhắc cả hai trang nhưng làm mềm thành "optional" thay vì chỉ rõ mâu thuẫn.
+2. **Recall có giải thích được accuracy không?**
+   - **Không hoàn toàn.** Minh chứng rõ nhất là `wiki`: đạt **gold-page recall cao nhất (98%)** nhưng accuracy thấp nhất trong nhóm RAG (**80%**). Lý do: trích dẫn `[slug]` vẫn giúp tính recall = 1.0, nhưng nội dung chi tiết bị mất khi tóm tắt nên generator phải từ chối trả lời (`q09`, `q15`, `q21` đều recall 1.0 nhưng score 0.0).
+   - Tương tự, ở **`q03`**, `graph` và `hybrid` đạt recall = 1.0 (có trang `layout-basics`) nhưng score = **0.0** vì `textualize()` chỉ gắn **1 chunk BM25 tốt nhất mỗi trang** và chọn nhầm section khác trên trang dài đó. Ngược lại ở `q18`, `flat` chỉ đạt recall 0.5 nhưng vẫn được judge cho 1.0.
+3. **Điểm hoà vốn (break-even) của `wiki` và `graph`:**
+   - Công thức: $\text{số câu hoà vốn} = \frac{\text{cost}_{\text{index}}}{\text{cost/q}_{\text{flat}} - \text{cost/q}_{\text{sys}}}$.
+   - Thực tế: `flat` tốn **\$0.0025/câu** (1,000 token in), trong khi `wiki` tốn **\$0.0051/câu** (+0.0026/câu, đắt gấp 2.0×) và `graph`/`hybrid` tốn **\$0.0056–\$0.0057/câu** (+0.0031–0.0032/câu, đắt gấp 2.2×) vì ngữ cảnh đưa vào dài gấp 2.3×–2.6×. Vì mức tiết kiệm mỗi câu bị **âm**, chi phí index **\$0.4307 (`wiki`)** và **\$0.8941 (`graph`) không bao giờ hoà vốn** bằng tiết kiệm token lúc hỏi (chỉ có thể biện minh nếu đạt accuracy cao hơn rõ rệt, điều chưa xảy ra ở corpus này).
+4. **Kiểm tra tay 5 câu với LLM-as-judge & thiên lệch:**
+   - Đối chiếu thủ công 5 lượt: (1) `wiki q11` — judge `0.5`, đồng ý (`0.5`); (2) `wiki q07` — judge `1.0`, đồng ý (`1.0`); (3) `graph q03` — judge `0.0`, đồng ý (`0.0`); (4) `closed_book q19` — judge `1.0`, **không đồng ý** (nên `0.5` vì trả lời chung chung về ESM/TypeScript, thiếu hẳn mốc `6.10`, wildcard import và `graph-nexus.d.ts`); (5) `flat q18` — judge `1.0`, **không đồng ý** (nên `0.5` vì thiếu ý *"major versions released roughly once a year"*). **Tỉ lệ đồng ý: 3/5 (60%).**
+   - **Thiên lệch quan sát được:** Dùng cùng model `gpt-4.1` làm generator và judge làm lộ thiên lệch dễ dãi / tự ưu tiên văn phong mạch lạc của chính mình (self-preference & verbosity bias; Zheng et al. 2023, Panickssery et al. 2024), dẫn tới nới tay chấm `1.0` cho câu thiếu chi tiết (`q18`, `q19`).
+5. **Ý nghĩa thống kê (Bootstrap 95% CI, 1,000 lần lấy mẫu lại trên 25 câu, seed=42):**
+   - `flat − closed_book`: **+62.0pp**, 95% CI `[+48.0, +76.0]` → có ý nghĩa thống kê.
+   - `flat − wiki`: **+16.0pp**, 95% CI `[+2.0, +34.0]` → có ý nghĩa thống kê (`flat` thực sự hơn `wiki`).
+   - `flat − graph`: **+6.0pp**, 95% CI `[0.0, +16.0]` và `flat − hybrid`: **+8.0pp**, 95% CI `[0.0, +20.0]` → khoảng tin cậy chạm 0, **chưa đủ bằng chứng thống kê** ở cỡ mẫu $n=25$ để khẳng định `flat` vượt chắc chắn `graph`/`hybrid` (cần chênh lệch cỡ ≥ 12–16pp mới tách khỏi 0 rõ ràng).
+
+**Giới hạn của kết quả:** Cỡ mẫu nhỏ (25 câu, trong đó `conflict` chỉ có 1 câu và `aggregation`/`unanswerable` mỗi loại 2 câu), mỗi hệ chỉ chạy 1 lần, judge dùng chung họ model với generator (`openai/gpt-4.1`), và đơn giá `PRICE_*` lấy theo biểu giá OpenRouter tại thời điểm chạy (chưa tính chi phí xây/lưu hạ tầng tìm kiếm hay gọi lại khi tài liệu cập nhật).
 
 ## 8. Khuyến nghị
 
-> *"Với một bộ tài liệu SDK thật của công ty, tôi sẽ chọn … vì …"*
+> *"Với một bộ tài liệu SDK thật của công ty (~100–500 trang), tôi sẽ chọn **`flat` RAG với `heading_chunks` + BM25 tách `camelCase`/tên API** làm nền mặc định, kết hợp thêm bước **lint mâu thuẫn định kỳ kiểu `wiki`** ở CI tài liệu — chứ không dùng `graph` hay `wiki` để phục vụ truy vấn trực tiếp."*
 
-(3–5 câu, dựa trên số liệu ở mục 7.)
+Trên số liệu thực đo ở Mục 7, `flat` đạt **96% accuracy**, nhanh (**2.10s**), chi phí chỉ **\$0.0025/câu** và **\$0 chi phí index**, vừa thắng có ý nghĩa thống kê trước `wiki` (+16pp, CI `[+2, +34]`) vừa rẻ hơn `graph`/`hybrid` hơn **2.2×** mỗi câu mà không cần trả trước \$0.89 để trích triple. Chỉ nên cân nhắc thêm `agentic` (với judge được tinh chỉnh chặt hơn để bớt tự tin sớm) hoặc `graph` khi corpus phình lớn lên hàng nghìn trang nhiều liên kết đa bước mà BM25 top-6 bắt đầu tụt recall rõ rệt. Trong khi đó, ý tưởng biên dịch + kiểm tra `CONFLICT:` của `wiki` rất giá trị nếu dùng như công cụ kiểm lỗi tài liệu cho đội kỹ thuật (phát hiện thật mâu thuẫn PDF export và Alpha support) hơn là thay thế truy hồi đoạn văn gốc.
